@@ -10,7 +10,7 @@
       "console": "integratedTerminal",
       "skipFiles": ["<node_internals>/**"],
       "serverReadyAction": {
-        "pattern": "running on (https?://localhost:[0-9]+)",/sanket/
+        "pattern": "running on (https?://localhost:[0-9]+)",
         "uriFormat": "%s",
         "action": "openExternally"
       }
