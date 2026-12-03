@@ -1,6 +1,6 @@
 {
   "version": "0.2.0",
-  "configurations": [
+  
     {
       "name": "SPoC: Start & Debug Server (:4000)",
       "type": "node",
@@ -11,6 +11,7 @@
       "skipFiles": ["<node_internals>/**"],
       "serverReadyAction": {
         "pattern": "running on (https?://localhost:[0-9]+)",
+        
         "uriFormat": "%s",
         "action": "openExternally"
       }
@@ -47,4 +48,4 @@
       "skipFiles": ["<node_internals>/**"]
     }
   ]
-}
+
