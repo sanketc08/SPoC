@@ -1,0 +1,50 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "SPoC: Start & Debug Server (:4000)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/backend/index.js",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"],
+      "serverReadyAction": {
+        "pattern": "running on (https?://localhost:[0-9]+)",
+        "uriFormat": "%s",
+        "action": "openExternally"
+      }
+    },
+    {
+      "name": "SPoC: Dev Mode (React Watch + API :4000)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/node_modules/concurrently/dist/bin/concurrently.js",
+      "args": [
+        "-n",
+        "REACT,API",
+        "-c",
+        "magenta,blue",
+        "node scripts/build-react.mjs --watch",
+        "node backend/index.js"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"],
+      "serverReadyAction": {
+        "pattern": "running on (https?://localhost:[0-9]+)",
+        "uriFormat": "%s",
+        "action": "openExternally"
+      }
+    },
+    {
+      "name": "SPoC: Run Audit Tests",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/backend/tests/audit.test.mjs",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "npm.enableRunFromFolder": true,
+  "terminal.integrated.cwd": "${workspaceFolder}"
+}

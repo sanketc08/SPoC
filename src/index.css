@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Default: SGN Software Royal Blue & Ice White Palette (sgnsoftware.com) */
+  --brand-50: 239 246 255;
+  --brand-100: 219 234 254;
+  --brand-200: 191 219 254;
+  --brand-300: 147 197 253;
+  --brand-400: 96 165 250;
+  --brand-500: 59 130 246;
+  --brand-600: 37 99 235;
+  --brand-700: 29 78 216;
+  --brand-900: 30 58 138;
+  --ash-50: 249 250 251;
+  --ash-100: 229 231 235;
+  --ash-500: 71 85 105;
+  --ash-700: 55 65 81;
+  --ash-800: 31 41 55;
+  --ash-900: 17 24 39;
+  --ash-950: 10 10 10;
+  --page-bg: #f8fafc;
+}
+
+@layer base {
+  body {
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background-color: var(--page-bg);
+    color: #0a0a0a;
+    transition: background-color 0.25s ease;
+  }
+}
+
+.sgn-dot-grid {
+  background-image: radial-gradient(rgba(37, 99, 235, 0.14) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Crisp custom scrollbars for corporate tables & drawers */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(90, 98, 109, 0.28);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(90, 98, 109, 0.48);
+}

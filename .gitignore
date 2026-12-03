@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.env.*
+*.log
+database/*.db
+database/*.db-wal
+database/*.db-shm
+database/.spoc_runtime_secret
+database/backups/
+backend/uploads/
+*.zip
+*.pdf
+*.xlsx
