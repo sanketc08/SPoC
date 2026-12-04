@@ -33,6 +33,7 @@ CREATE TABLE users (
   password_hash       TEXT NOT NULL,
   department          VARCHAR(80) NOT NULL DEFAULT 'SAP Delivery',
   role                VARCHAR(20) NOT NULL CHECK (role IN ('Admin', 'Director', 'Manager', 'Employee')),
+  role_id             VARCHAR(48) NOT NULL DEFAULT '',
   color               VARCHAR(24) NOT NULL DEFAULT '#2563EB',
   cap                 INTEGER NOT NULL DEFAULT 40 CHECK (cap BETWEEN 5 AND 80),
   hourly_cost         NUMERIC(8,2) NOT NULL DEFAULT 65 CHECK (hourly_cost >= 0),
@@ -263,6 +264,23 @@ CREATE TABLE service_scopes (
   item_id     VARCHAR(32) NOT NULL REFERENCES service_items(id) ON DELETE CASCADE,
   scope_label VARCHAR(120) NOT NULL,
   PRIMARY KEY (item_id, scope_label)
+);
+
+CREATE TABLE role_definitions (
+  id          VARCHAR(48) PRIMARY KEY,
+  name        CITEXT NOT NULL UNIQUE,
+  base_role   VARCHAR(20) NOT NULL CHECK (base_role IN ('Admin', 'Director', 'Manager', 'Employee')),
+  is_system   BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE role_permissions (
+  role_id           VARCHAR(48) NOT NULL REFERENCES role_definitions(id) ON DELETE CASCADE,
+  service_id        VARCHAR(32) NOT NULL REFERENCES service_items(id) ON DELETE CASCADE,
+  settings_enabled  BOOLEAN NOT NULL DEFAULT TRUE,
+  operate_enabled   BOOLEAN NOT NULL DEFAULT TRUE,
+  scopes_json       TEXT NOT NULL DEFAULT '[]',
+  PRIMARY KEY (role_id, service_id)
 );
 
 CREATE TABLE audit_log (

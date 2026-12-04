@@ -21,6 +21,8 @@ export interface User {
   email: string;
   department?: string;
   role: UserRole;
+  roleId?: string;
+  roleName?: string;
   color: string;
   cap: number;
   hourlyCost?: number;
@@ -190,6 +192,22 @@ export interface ServiceGroup {
   children: ServiceChildItem[];
 }
 
+export interface RolePermissionItem {
+  serviceId: string;
+  settingsEnabled: boolean;
+  operateEnabled: boolean;
+  scopes: string[];
+}
+
+export interface RoleDefinition {
+  id: string;
+  name: string;
+  baseRole: UserRole;
+  isSystem: boolean;
+  permissions: RolePermissionItem[];
+  createdAt?: string;
+}
+
 export interface PortalSettings {
   themeId: ThemeId;
   currency?: 'INR' | 'USD' | 'EUR';
@@ -261,6 +279,7 @@ export interface AppState {
   travelRequests?: TravelRequest[];
   sosRequests?: SosRequest[];
   serviceMatrix?: ServiceGroup[];
+  roleDefinitions?: RoleDefinition[];
   auditLog: AuditEntry[];
 }
 

@@ -17,6 +17,7 @@ import { ServiceChildItem, ServiceGroup } from '../types';
 interface ServiceMatrixPanelProps {
   groups: ServiceGroup[];
   onUpdateService: (id: string, patch: Partial<ServiceChildItem>) => Promise<void>;
+  headerLabel?: string;
 }
 
 function GroupIcon({ iconKey, tintColor }: { iconKey: string; tintColor: string }) {
@@ -57,7 +58,11 @@ function BlueToggle({
   );
 }
 
-export function ServiceMatrixPanel({ groups, onUpdateService }: ServiceMatrixPanelProps) {
+export function ServiceMatrixPanel({
+  groups,
+  onUpdateService,
+  headerLabel = 'Module / Permission',
+}: ServiceMatrixPanelProps) {
   const [search, setSearch] = useState('');
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
@@ -99,28 +104,29 @@ export function ServiceMatrixPanel({ groups, onUpdateService }: ServiceMatrixPan
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-card">
-      {/* Clean Matrix Header matching Services/Forms | Settings | Data/Operation | Locations (Data) */}
+    <div className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-card">
+      <div className="min-w-[680px]">
+      {/* Matrix Header */}
       <div className="grid grid-cols-[1.7fr_0.7fr_0.8fr_1.4fr] items-center border-b border-slate-200 bg-ash-50/90 text-xs font-semibold text-ash-700">
         <div className="flex items-center gap-2 border-r border-slate-200/80 px-4 py-2.5">
-          <span className="font-bold text-slate-800">Services/Forms</span>
+          <span className="font-bold text-brand-700">{headerLabel}</span>
           <div className="relative ml-auto w-44">
             <Search className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search service..."
+              placeholder="Search module..."
               className="w-full rounded-lg border border-transparent bg-transparent py-0.5 pl-2 pr-7 text-xs text-slate-800 placeholder:text-slate-400 focus:border-brand-300 focus:bg-white focus:outline-none"
             />
           </div>
         </div>
-        <div className="border-r border-slate-200/80 px-4 py-2.5 text-center font-bold text-slate-700">
+        <div className="border-r border-slate-200/80 px-4 py-2.5 text-center font-bold text-brand-700">
           Settings
         </div>
-        <div className="border-r border-slate-200/80 px-4 py-2.5 text-center font-bold text-slate-700">
+        <div className="border-r border-slate-200/80 px-4 py-2.5 text-center font-bold text-brand-700">
           Data/Operation
         </div>
-        <div className="px-4 py-2.5 font-bold text-slate-700">Locations / Scope (Data)</div>
+        <div className="px-4 py-2.5 font-bold text-brand-700">Locations / Scope (Data)</div>
       </div>
 
       {/* Expandable Service Rows */}
@@ -251,6 +257,7 @@ export function ServiceMatrixPanel({ groups, onUpdateService }: ServiceMatrixPan
             </div>
           );
         })}
+      </div>
       </div>
     </div>
   );

@@ -353,4 +353,82 @@ export function runVersionedMigrations(db) {
     }
     record(7, 'strict_ticket_check_constraints');
   }
+
+  // v8: Custom role definitions, per-role permission matrix, and users.role_id
+  if (!applied.has(8)) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS role_definitions (
+        id          TEXT PRIMARY KEY,
+        name        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        base_role   TEXT NOT NULL CHECK (base_role IN ('Admin', 'Director', 'Manager', 'Employee')),
+        is_system   INTEGER NOT NULL DEFAULT 0 CHECK (is_system IN (0, 1)),
+        created_at  TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS role_permissions (
+        role_id           TEXT NOT NULL REFERENCES role_definitions(id) ON DELETE CASCADE,
+        service_id        TEXT NOT NULL REFERENCES service_items(id) ON DELETE CASCADE,
+        settings_enabled  INTEGER NOT NULL DEFAULT 1 CHECK (settings_enabled IN (0, 1)),
+        operate_enabled   INTEGER NOT NULL DEFAULT 1 CHECK (operate_enabled IN (0, 1)),
+        scopes_json       TEXT NOT NULL DEFAULT '[]',
+        PRIMARY KEY (role_id, service_id)
+      );
+    `);
+
+    const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+    if (!userCols.includes('role_id')) {
+      db.exec("ALTER TABLE users ADD COLUMN role_id TEXT NOT NULL DEFAULT ''");
+    }
+
+    const now = new Date().toISOString();
+    const systemRoles = [
+      ['ROLE-ADMIN', 'Admin', 'Admin'],
+      ['ROLE-DIRECTOR', 'Director', 'Director'],
+      ['ROLE-MANAGER', 'Manager', 'Manager'],
+      ['ROLE-EMPLOYEE', 'Employee', 'Employee'],
+    ];
+    const insRole = db.prepare(
+      'INSERT OR IGNORE INTO role_definitions (id, name, base_role, is_system, created_at) VALUES (?, ?, ?, 1, ?)'
+    );
+    for (const [id, name, baseRole] of systemRoles) {
+      insRole.run(id, name, baseRole, now);
+    }
+
+    const svcItems = db.prepare('SELECT id, settings_enabled, operate_enabled FROM service_items').all();
+    const svcScopes = db.prepare('SELECT item_id, scope_label FROM service_scopes').all();
+    const scopeMap = new Map();
+    for (const sc of svcScopes) {
+      const list = scopeMap.get(sc.item_id) || [];
+      list.push(sc.scope_label);
+      scopeMap.set(sc.item_id, list);
+    }
+    const insPerm = db.prepare(
+      'INSERT OR IGNORE INTO role_permissions (role_id, service_id, settings_enabled, operate_enabled, scopes_json) VALUES (?, ?, ?, ?, ?)'
+    );
+    for (const [roleId] of systemRoles) {
+      for (const item of svcItems) {
+        insPerm.run(
+          roleId,
+          item.id,
+          item.settings_enabled,
+          item.operate_enabled,
+          JSON.stringify(scopeMap.get(item.id) || [])
+        );
+      }
+    }
+
+    db.exec(`
+      UPDATE users
+      SET role_id = CASE role
+        WHEN 'Admin' THEN 'ROLE-ADMIN'
+        WHEN 'Director' THEN 'ROLE-DIRECTOR'
+        WHEN 'Manager' THEN 'ROLE-MANAGER'
+        ELSE 'ROLE-EMPLOYEE'
+      END
+      WHERE role_id = '';
+    `);
+
+    db.prepare('INSERT OR IGNORE INTO sequences (name, next_val) VALUES (?, ?)').run('role', 1);
+    record(8, 'role_definitions_and_permissions');
+  }
 }

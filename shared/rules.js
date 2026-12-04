@@ -27,6 +27,7 @@ export const ALLOWED_TRANSITIONS = {
   Closed: ['Reopened'],
 };
 
+export const BASE_USER_ROLES = ['Admin', 'Director', 'Manager', 'Employee'];
 export const ALLOWED_PRIORITIES = ['Critical', 'High', 'Medium', 'Low'];
 export const ALLOWED_SERVERS = ['PRD', 'QAS', 'DEV', 'SBX'];
 export const ALLOWED_MODULES = ['SD', 'MM', 'FI', 'CO', 'ABAP', 'BASIS', 'Basis', 'PP', 'PP/QM', 'PM', 'Ariba', 'EWM', 'BTP', 'TRM', 'HCM', 'Workflow', 'S/4HANA'];

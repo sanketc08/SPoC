@@ -179,6 +179,9 @@ export class SpocRepository {
     this.tx(() => {
       this.db.exec(`
         ${preserveAudit ? '' : 'DELETE FROM audit_log;'}
+        DELETE FROM users;
+        DELETE FROM role_permissions;
+        DELETE FROM role_definitions;
         DELETE FROM service_scopes;
         DELETE FROM service_items;
         DELETE FROM service_groups;
@@ -194,7 +197,6 @@ export class SpocRepository {
         DELETE FROM projects;
         DELETE FROM client_contacts;
         DELETE FROM clients;
-        DELETE FROM users;
         DELETE FROM sequences;
         DELETE FROM portal_settings;
       `);
@@ -222,17 +224,57 @@ export class SpocRepository {
         ['alloc', seed.meta.allocSeq || 1],
         ['travel', seed.meta.travelSeq || 1],
         ['sos', seed.meta.sosSeq || 1],
+        ['role', seed.meta.roleSeq || 1],
       ];
       const insertSeq = this.db.prepare('INSERT INTO sequences (name, next_val) VALUES (?, ?)');
       for (const [k, v] of seqs) insertSeq.run(k, v);
 
+      const insertGroup = this.db.prepare(
+        'INSERT INTO service_groups (id, name, icon_key, tint_bg, tint_color, sort_order) VALUES (?, ?, ?, ?, ?, ?)'
+      );
+      const insertItem = this.db.prepare(
+        'INSERT INTO service_items (id, group_id, name, settings_enabled, operate_enabled, sort_order) VALUES (?, ?, ?, ?, ?, ?)'
+      );
+      const insertScope = this.db.prepare(
+        'INSERT INTO service_scopes (item_id, scope_label) VALUES (?, ?)'
+      );
+
+      seed.serviceMatrix.forEach((g, gi) => {
+        insertGroup.run(g.id, g.name, g.iconKey, g.tintBg, g.tintColor, gi);
+        g.children.forEach((c, ci) => {
+          insertItem.run(c.id, g.id, c.name, c.settingsEnabled ? 1 : 0, c.operateEnabled ? 1 : 0, ci);
+          for (const sc of c.scopes) insertScope.run(c.id, sc);
+        });
+      });
+
+      const insertRoleDef = this.db.prepare(
+        'INSERT INTO role_definitions (id, name, base_role, is_system, created_at) VALUES (?, ?, ?, ?, ?)'
+      );
+      const insertRolePerm = this.db.prepare(
+        'INSERT INTO role_permissions (role_id, service_id, settings_enabled, operate_enabled, scopes_json) VALUES (?, ?, ?, ?, ?)'
+      );
+      for (const rd of seed.roleDefinitions || []) {
+        insertRoleDef.run(rd.id, rd.name, rd.baseRole, rd.isSystem ? 1 : 0, now);
+        for (const grp of seed.serviceMatrix) {
+          for (const child of grp.children) {
+            insertRolePerm.run(
+              rd.id,
+              child.id,
+              child.settingsEnabled ? 1 : 0,
+              child.operateEnabled ? 1 : 0,
+              JSON.stringify(child.scopes || [])
+            );
+          }
+        }
+      }
+
       const insertUser = this.db.prepare(
         `INSERT INTO users (
-          id, name, email, password_hash, department, role, color, cap, hourly_cost,
+          id, name, email, password_hash, department, role, role_id, color, cap, hourly_cost,
           employee_code, designation, primary_module, cloud_type, sap_experience,
           primary_skillset, secondary_skillset, location, delivery_mode, reporting_to_id, date_of_joining,
           token_version, must_change_password, active, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`
       );
       const bootstrapCreds = [];
       for (const u of seed.users) {
@@ -246,6 +288,7 @@ export class SpocRepository {
           hashPassword(initialPw),
           u.department || 'SAP Delivery',
           u.role,
+          u.roleId || `ROLE-${String(u.role || 'Employee').toUpperCase()}`,
           u.color,
           u.cap,
           u.hourlyCost ?? 65,
@@ -270,24 +313,6 @@ export class SpocRepository {
         console.log('[SPoC Bootstrap] Generated one-time passwords (forced change on first sign-in):');
         for (const line of bootstrapCreds) console.log(`  - ${line}`);
       }
-
-      const insertGroup = this.db.prepare(
-        'INSERT INTO service_groups (id, name, icon_key, tint_bg, tint_color, sort_order) VALUES (?, ?, ?, ?, ?, ?)'
-      );
-      const insertItem = this.db.prepare(
-        'INSERT INTO service_items (id, group_id, name, settings_enabled, operate_enabled, sort_order) VALUES (?, ?, ?, ?, ?, ?)'
-      );
-      const insertScope = this.db.prepare(
-        'INSERT INTO service_scopes (item_id, scope_label) VALUES (?, ?)'
-      );
-
-      seed.serviceMatrix.forEach((g, gi) => {
-        insertGroup.run(g.id, g.name, g.iconKey, g.tintBg, g.tintColor, gi);
-        g.children.forEach((c, ci) => {
-          insertItem.run(c.id, g.id, c.name, c.settingsEnabled ? 1 : 0, c.operateEnabled ? 1 : 0, ci);
-          for (const sc of c.scopes) insertScope.run(c.id, sc);
-        });
-      });
 
       if (!preserveAudit) {
         for (const a of seed.auditLog) {
@@ -402,7 +427,7 @@ export class SpocRepository {
     }
 
     const u = this.db
-      .prepare('SELECT id, name, email, role, color, active, token_version, must_change_password FROM users WHERE id = ?')
+      .prepare('SELECT id, name, email, role, role_id, color, active, token_version, must_change_password FROM users WHERE id = ?')
       .get(parsed.id);
     if (!u || !u.active || u.role !== parsed.role) return null;
     if ((parsed.tv ?? 1) !== (u.token_version ?? 1)) return null;
@@ -410,21 +435,44 @@ export class SpocRepository {
       id: u.id,
       name: u.name,
       role: u.role,
+      roleId: u.role_id || `ROLE-${String(u.role || 'Employee').toUpperCase()}`,
       color: u.color,
       subtitle: u.email,
       mustChangePassword: Boolean(u.must_change_password),
     };
   }
 
-  getServiceItem(itemId) {
+  getServiceItem(itemId, actor = null) {
     const item = this.db.prepare('SELECT * FROM service_items WHERE id = ?').get(itemId);
     if (!item) return null;
-    const scopes = this.db.prepare('SELECT scope_label FROM service_scopes WHERE item_id = ?').all(itemId).map((r) => r.scope_label);
+    let scopes = this.db.prepare('SELECT scope_label FROM service_scopes WHERE item_id = ?').all(itemId).map((r) => r.scope_label);
+    let settingsEnabled = Boolean(item.settings_enabled);
+    let operateEnabled = Boolean(item.operate_enabled);
+
+    if (actor && actor.role && actor.role !== 'Client') {
+      const roleId = actor.roleId || `ROLE-${String(actor.role).toUpperCase()}`;
+      const rp = this.db
+        .prepare('SELECT settings_enabled, operate_enabled, scopes_json FROM role_permissions WHERE role_id = ? AND service_id = ?')
+        .get(roleId, itemId);
+      if (rp) {
+        settingsEnabled = settingsEnabled && Boolean(rp.settings_enabled);
+        operateEnabled = operateEnabled && Boolean(rp.operate_enabled);
+        try {
+          const parsedScopes = JSON.parse(rp.scopes_json || '[]');
+          if (Array.isArray(parsedScopes) && parsedScopes.length > 0) {
+            scopes = parsedScopes;
+          }
+        } catch {
+          // keep global scopes fallback
+        }
+      }
+    }
+
     return {
       id: item.id,
       name: item.name,
-      settingsEnabled: Boolean(item.settings_enabled),
-      operateEnabled: Boolean(item.operate_enabled),
+      settingsEnabled,
+      operateEnabled,
       scopes,
     };
   }
@@ -667,15 +715,20 @@ export class SpocRepository {
 
     const users = this.db
       .prepare(
-        `SELECT id, name, email, department, role, color, cap, hourly_cost,
-                employee_code, designation, primary_module, cloud_type, sap_experience,
-                primary_skillset, secondary_skillset, location, delivery_mode, reporting_to_id, date_of_joining,
-                active
-         FROM users ORDER BY rowid ASC`
+        `SELECT u.id, u.name, u.email, u.department, u.role, u.role_id, rd.name AS role_name,
+                u.color, u.cap, u.hourly_cost,
+                u.employee_code, u.designation, u.primary_module, u.cloud_type, u.sap_experience,
+                u.primary_skillset, u.secondary_skillset, u.location, u.delivery_mode, u.reporting_to_id, u.date_of_joining,
+                u.active
+         FROM users u
+         LEFT JOIN role_definitions rd ON rd.id = u.role_id
+         ORDER BY u.rowid ASC`
       )
       .all()
       .filter((u) => (!isClient ? true : clientVisibleUserIds.has(u.id)))
       .map((u) => {
+        const resolvedRoleId = u.role_id || `ROLE-${String(u.role || 'Employee').toUpperCase()}`;
+        const resolvedRoleName = u.role_name || u.role;
         // Strict client roster privacy (N-08): never expose staff roster, capacity, workload, cost, or skills to Clients
         if (isClient) {
           return {
@@ -684,6 +737,8 @@ export class SpocRepository {
             email: '',
             department: '',
             role: u.role,
+            roleId: '',
+            roleName: u.role,
             color: u.color,
             cap: 0,
             employeeCode: '',
@@ -707,6 +762,8 @@ export class SpocRepository {
           email: isEmployee && u.id !== actor.id ? '' : u.email,
           department: u.department,
           role: u.role,
+          roleId: resolvedRoleId,
+          roleName: resolvedRoleName,
           color: u.color,
           cap: u.cap,
           employeeCode: u.employee_code || '',
@@ -813,6 +870,41 @@ export class SpocRepository {
       children: itemsByGroup.get(g.id) || [],
     }));
 
+    let roleDefinitions = [];
+    if (!isClient) {
+      const roleRows = this.db
+        .prepare('SELECT id, name, base_role, is_system, created_at FROM role_definitions ORDER BY is_system DESC, rowid ASC')
+        .all();
+      const rpRows = this.db
+        .prepare('SELECT role_id, service_id, settings_enabled, operate_enabled, scopes_json FROM role_permissions')
+        .all();
+      const rpByRole = new Map();
+      for (const rp of rpRows) {
+        const list = rpByRole.get(rp.role_id) || [];
+        let parsedScopes = [];
+        try {
+          parsedScopes = JSON.parse(rp.scopes_json || '[]');
+        } catch {
+          parsedScopes = [];
+        }
+        list.push({
+          serviceId: rp.service_id,
+          settingsEnabled: Boolean(rp.settings_enabled),
+          operateEnabled: Boolean(rp.operate_enabled),
+          scopes: Array.isArray(parsedScopes) ? parsedScopes : [],
+        });
+        rpByRole.set(rp.role_id, list);
+      }
+      roleDefinitions = roleRows.map((rd) => ({
+        id: rd.id,
+        name: rd.name,
+        baseRole: rd.base_role,
+        isSystem: Boolean(rd.is_system),
+        permissions: rpByRole.get(rd.id) || [],
+        createdAt: formatTimestampLabel(rd.created_at),
+      }));
+    }
+
     const auditLog = isClient
       ? []
       : (isEmployee
@@ -903,6 +995,7 @@ export class SpocRepository {
       travelRequests,
       sosRequests,
       serviceMatrix,
+      roleDefinitions,
       auditLog,
     };
   }
@@ -1212,13 +1305,55 @@ export class SpocRepository {
     };
   }
 
+  requestPasswordReset(payload) {
+    const identifier = String(payload?.identifier || '').trim();
+    if (identifier.length < 2) {
+      throw { status: 400, message: 'Enter your Email, User ID, or Client Code to request a reset.' };
+    }
+    const lower = identifier.toLowerCase();
+    const user = this.db
+      .prepare(
+        'SELECT id, name, email FROM users WHERE active = 1 AND (lower(email) = ? OR lower(id) = ? OR lower(employee_code) = ?)'
+      )
+      .get(lower, lower, lower);
+    const client = !user
+      ? this.db
+          .prepare(
+            'SELECT id, name, company, code FROM clients WHERE active = 1 AND (lower(email) = ? OR lower(code) = ? OR lower(id) = ?)'
+          )
+          .get(lower, lower, lower)
+      : null;
+
+    if (user || client) {
+      const targetId = user ? user.id : client.id;
+      const targetLabel = user ? `${user.name} (${user.email})` : `${client.company} (${client.code})`;
+      this.tx(() => {
+        this.addAudit({
+          actor: user ? user.name : client.name,
+          actorId: targetId,
+          actorRole: user ? 'User' : 'Client',
+          category: 'Security',
+          targetId,
+          action: `Password reset requested at Sign-In screen for ${targetLabel} — Admin one-time reset pending`,
+        });
+        this.bumpRevision();
+      });
+    }
+
+    return {
+      ok: true,
+      message:
+        'If an active account matches that identifier, your SPoC Administrator has been notified to issue a one-time temporary password.',
+    };
+  }
+
   createTicket(payload, actor) {
     if (actor.role === 'Admin' || actor.role === 'Director' || actor.role === 'Employee') {
       throw { status: 403, message: `Role ${actor.role} cannot create incidents.` };
     }
 
     // Service Matrix check (WF-06)
-    const svcCreate = this.getServiceItem('SVC-INC-1');
+    const svcCreate = this.getServiceItem('SVC-INC-1', actor);
     if (svcCreate && !svcCreate.operateEnabled) {
       throw { status: 403, message: 'Incident creation service ("Create & Park Incident") is disabled by Admin.' };
     }
@@ -1286,7 +1421,7 @@ export class SpocRepository {
       if (actor.role === 'Client') {
         throw { status: 403, message: 'Clients cannot directly assign consultants.' };
       }
-      const svcAssign = this.getServiceItem('SVC-INC-2');
+      const svcAssign = this.getServiceItem('SVC-INC-2', actor);
       if (svcAssign && !svcAssign.operateEnabled) {
         throw { status: 403, message: 'Triage & Assignment service is currently disabled by Admin.' };
       }
@@ -1467,7 +1602,7 @@ export class SpocRepository {
         devStatus: 'dev_status',
         listOfTr: 'list_of_tr',
       }[k]] ?? ''))) {
-        const svcTr = this.getServiceItem('SVC-INC-3');
+        const svcTr = this.getServiceItem('SVC-INC-3', actor);
         if (svcTr && !svcTr.operateEnabled) {
           throw { status: 403, message: 'Transport & TR Log service is currently disabled by Admin.' };
         }
@@ -1569,7 +1704,7 @@ export class SpocRepository {
       }
 
       if (payload.asg !== undefined && payload.asg !== next.assignee_id) {
-        const svcAssign = this.getServiceItem('SVC-INC-2');
+        const svcAssign = this.getServiceItem('SVC-INC-2', actor);
         if (svcAssign && !svcAssign.operateEnabled) {
           throw { status: 403, message: 'Triage & Assignment service is currently disabled by Admin.' };
         }
@@ -1605,7 +1740,7 @@ export class SpocRepository {
             throw { status: 403, message: 'Clients can only confirm UAT closure or reopen delivered tickets.' };
           }
           if (targetStatus === 'Closed') {
-            const svcUat = this.getServiceItem('SVC-INC-4');
+            const svcUat = this.getServiceItem('SVC-INC-4', actor);
             if (svcUat && !svcUat.operateEnabled) {
               throw { status: 403, message: 'UAT Confirmation service is currently disabled by Admin.' };
             }
@@ -1900,7 +2035,7 @@ export class SpocRepository {
     if (actor.role === 'Admin' || actor.role === 'Director' || actor.role === 'Client') {
       throw { status: 403, message: `Role ${actor.role} cannot log effort hours.` };
     }
-    const svcTime = this.getServiceItem('SVC-TIME-1');
+    const svcTime = this.getServiceItem('SVC-TIME-1', actor);
     if (svcTime && !svcTime.operateEnabled) {
       throw { status: 403, message: 'Weekly Effort Logging service is currently disabled by Admin.' };
     }
@@ -2029,13 +2164,41 @@ export class SpocRepository {
     }
   }
 
+  resolveRoleAssignment(payload) {
+    if (payload?.roleId) {
+      const rd = this.db
+        .prepare('SELECT id, name, base_role FROM role_definitions WHERE id = ?')
+        .get(String(payload.roleId).trim());
+      if (!rd) {
+        throw { status: 400, message: `Invalid role definition "${payload.roleId}".` };
+      }
+      return { roleId: rd.id, roleName: rd.name, role: rd.base_role };
+    }
+    const rawRole = String(payload?.role || '').trim();
+    if (!['Admin', 'Director', 'Manager', 'Employee'].includes(rawRole)) {
+      const byName = rawRole
+        ? this.db
+            .prepare('SELECT id, name, base_role FROM role_definitions WHERE lower(name) = lower(?)')
+            .get(rawRole)
+        : null;
+      if (byName) {
+        return { roleId: byName.id, roleName: byName.name, role: byName.base_role };
+      }
+      throw { status: 400, message: `Invalid role "${payload?.role}". Allowed: Admin, Director, Manager, Employee.` };
+    }
+    const sysId = `ROLE-${rawRole.toUpperCase()}`;
+    const sysRow = this.db.prepare('SELECT id, name, base_role FROM role_definitions WHERE id = ?').get(sysId);
+    return {
+      roleId: sysRow?.id || sysId,
+      roleName: sysRow?.name || rawRole,
+      role: rawRole,
+    };
+  }
+
   createUser(payload, actor) {
     const name = String(payload.name || '').trim();
     if (!name) throw { status: 400, message: 'User name is required.' };
-    if (!['Admin', 'Director', 'Manager', 'Employee'].includes(payload.role)) {
-      throw { status: 400, message: `Invalid role "${payload.role}". Allowed: Admin, Director, Manager, Employee.` };
-    }
-    const role = payload.role;
+    const { role, roleId, roleName } = this.resolveRoleAssignment(payload);
 
     const cap = Number(payload.cap ?? 40);
     if (!Number.isFinite(cap) || cap < 5 || cap > 80) {
@@ -2104,11 +2267,11 @@ export class SpocRepository {
       this.db
         .prepare(
           `INSERT INTO users (
-            id, name, email, password_hash, department, role, color, cap, hourly_cost,
+            id, name, email, password_hash, department, role, role_id, color, cap, hourly_cost,
             employee_code, designation, primary_module, cloud_type, sap_experience,
             primary_skillset, secondary_skillset, location, delivery_mode, reporting_to_id, date_of_joining,
             token_version, must_change_password, active, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1, ?, ?)`
         )
         .run(
           id,
@@ -2117,6 +2280,7 @@ export class SpocRepository {
           hashPassword(initialPassword),
           String(payload.department || (role === 'Director' ? 'Executive Management' : 'SAP Delivery')),
           role,
+          roleId,
           color,
           cap,
           hourlyCost,
@@ -2141,7 +2305,7 @@ export class SpocRepository {
         actorRole: actor?.role || 'Admin',
         category: 'User',
         targetId: id,
-        action: `Created ${role} user ${name} (${employeeCode} · ${primaryModule} · ${cap}h/wk; temporary password issued)`,
+        action: `Created ${roleName} user ${name} (${employeeCode} · ${primaryModule} · ${cap}h/wk; temporary password issued)`,
       });
       this.bumpRevision();
       return {
@@ -2155,11 +2319,16 @@ export class SpocRepository {
     const user = this.db.prepare('SELECT * FROM users WHERE id = ?').get(id);
     if (!user) throw { status: 404, message: 'User not found.' };
 
+    const nextRoleAssignment =
+      payload.roleId !== undefined || payload.role !== undefined
+        ? this.resolveRoleAssignment(payload)
+        : null;
+
     if (actor && actor.id === id) {
       if (payload.active === false) {
         throw { status: 400, message: 'You cannot deactivate your own active Admin account.' };
       }
-      if (payload.role !== undefined && payload.role !== user.role) {
+      if (nextRoleAssignment && nextRoleAssignment.role !== user.role) {
         throw { status: 400, message: 'You cannot demote or change your own active Admin role.' };
       }
     }
@@ -2167,7 +2336,7 @@ export class SpocRepository {
     const activeAdminCount =
       this.db.prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'Admin' AND active = 1").get()?.cnt || 0;
     if (user.role === 'Admin' && user.active) {
-      const losingAdmin = (payload.active === false) || (payload.role !== undefined && payload.role !== 'Admin');
+      const losingAdmin = payload.active === false || (nextRoleAssignment !== null && nextRoleAssignment.role !== 'Admin');
       if (losingAdmin && activeAdminCount <= 1) {
         throw { status: 400, message: 'Cannot deactivate or demote the last active Administrator.' };
       }
@@ -2179,6 +2348,7 @@ export class SpocRepository {
         name,
         email,
         role,
+        role_id,
         cap,
         active,
         department,
@@ -2216,14 +2386,12 @@ export class SpocRepository {
         department = String(payload.department);
         changes.push('department updated');
       }
-      if (payload.role !== undefined) {
-        if (!['Admin', 'Director', 'Manager', 'Employee'].includes(payload.role)) {
-          throw { status: 400, message: `Invalid role "${payload.role}".` };
-        }
-        if (payload.role !== role) {
-          const prevRole = role;
-          role = payload.role;
-          changes.push(`role ${prevRole} → ${role}`);
+      if (nextRoleAssignment) {
+        if (nextRoleAssignment.role !== role || nextRoleAssignment.roleId !== (role_id || `ROLE-${role.toUpperCase()}`)) {
+          const prevLabel = role;
+          role = nextRoleAssignment.role;
+          role_id = nextRoleAssignment.roleId;
+          changes.push(`role ${prevLabel} → ${nextRoleAssignment.roleName}`);
         }
       }
       if (payload.cap !== undefined) {
@@ -2304,7 +2472,7 @@ export class SpocRepository {
         this.db
           .prepare(
             `UPDATE users SET
-              name = ?, email = ?, department = ?, role = ?, cap = ?, hourly_cost = ?,
+              name = ?, email = ?, department = ?, role = ?, role_id = ?, cap = ?, hourly_cost = ?,
               employee_code = ?, designation = ?, primary_module = ?, cloud_type = ?, sap_experience = ?,
               primary_skillset = ?, secondary_skillset = ?, location = ?, delivery_mode = ?, reporting_to_id = ?, date_of_joining = ?,
               token_version = ?, active = ?, updated_at = ?
@@ -2315,6 +2483,7 @@ export class SpocRepository {
             email,
             department,
             role,
+            role_id || `ROLE-${role.toUpperCase()}`,
             cap,
             hourly_cost ?? 65,
             fieldState.employee_code,
@@ -2345,6 +2514,36 @@ export class SpocRepository {
         this.bumpRevision();
       }
       return this.getState(actor).users.find((u) => u.id === id);
+    });
+  }
+
+  resetUserPassword(id, actor) {
+    const user = this.db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+    if (!user) throw { status: 404, message: 'User not found.' };
+    if (actor && actor.id === id) {
+      throw { status: 400, message: 'Use Change Password in your account menu to update your own active password.' };
+    }
+
+    const tempPassword = generateTemporaryPassword();
+    return this.tx(() => {
+      const now = new Date().toISOString();
+      this.db
+        .prepare('UPDATE users SET password_hash = ?, must_change_password = 1, token_version = token_version + 1, updated_at = ? WHERE id = ?')
+        .run(hashPassword(tempPassword), now, id);
+
+      this.addAudit({
+        actor: actor?.name || 'Admin',
+        actorId: actor?.id || '',
+        actorRole: actor?.role || 'Admin',
+        category: 'Security',
+        targetId: id,
+        action: `Generated one-time temporary password (forced change on next login) for ${user.name} (${user.email})`,
+      });
+      this.bumpRevision();
+      return {
+        user: this.getState(actor).users.find((u) => u.id === id),
+        temporaryPassword: tempPassword,
+      };
     });
   }
 
@@ -2755,7 +2954,7 @@ export class SpocRepository {
   }
 
   createAllocationRequest(payload, actor) {
-    const svcAlloc = this.getServiceItem('SVC-PRJ-2');
+    const svcAlloc = this.getServiceItem('SVC-PRJ-2', actor);
     if (svcAlloc && !svcAlloc.operateEnabled) {
       throw { status: 403, message: 'Allocation Tree & Bandwidth service is currently disabled by Admin.' };
     }
@@ -2963,6 +3162,175 @@ export class SpocRepository {
         if (match) return match;
       }
       return null;
+    });
+  }
+
+  createRole(payload, actor) {
+    const name = String(payload?.name || '').trim();
+    if (name.length < 2 || name.length > 60) {
+      throw { status: 400, message: 'Role name must be between 2 and 60 characters.' };
+    }
+    const baseRole = String(payload?.baseRole || 'Employee').trim();
+    if (!['Admin', 'Director', 'Manager', 'Employee'].includes(baseRole)) {
+      throw { status: 400, message: `Invalid portal base workspace "${baseRole}".` };
+    }
+    const dup = this.db.prepare('SELECT id FROM role_definitions WHERE lower(name) = lower(?)').get(name);
+    if (dup) {
+      throw { status: 400, message: `Role name "${name}" already exists.` };
+    }
+
+    return this.tx(() => {
+      const seq = this.nextSeq('role');
+      const roleId = `ROLE-${seq}`;
+      const now = new Date().toISOString();
+      this.db
+        .prepare('INSERT INTO role_definitions (id, name, base_role, is_system, created_at) VALUES (?, ?, ?, 0, ?)')
+        .run(roleId, name, baseRole, now);
+
+      const overrides = new Map();
+      if (Array.isArray(payload?.permissions)) {
+        for (const p of payload.permissions) {
+          if (p && p.serviceId) overrides.set(String(p.serviceId), p);
+        }
+      }
+
+      const items = this.db.prepare('SELECT id, settings_enabled, operate_enabled FROM service_items').all();
+      const scopeRows = this.db.prepare('SELECT item_id, scope_label FROM service_scopes').all();
+      const scopeMap = new Map();
+      for (const sc of scopeRows) {
+        const list = scopeMap.get(sc.item_id) || [];
+        list.push(sc.scope_label);
+        scopeMap.set(sc.item_id, list);
+      }
+
+      const insPerm = this.db.prepare(
+        'INSERT INTO role_permissions (role_id, service_id, settings_enabled, operate_enabled, scopes_json) VALUES (?, ?, ?, ?, ?)'
+      );
+      for (const it of items) {
+        const ov = overrides.get(it.id);
+        const settingsEnabled = ov?.settingsEnabled !== undefined ? (ov.settingsEnabled ? 1 : 0) : it.settings_enabled;
+        const operateEnabled = ov?.operateEnabled !== undefined ? (ov.operateEnabled ? 1 : 0) : it.operate_enabled;
+        const scopes = Array.isArray(ov?.scopes)
+          ? [...new Set(ov.scopes.map((s) => String(s).trim()).filter(Boolean))]
+          : scopeMap.get(it.id) || [];
+        insPerm.run(roleId, it.id, settingsEnabled, operateEnabled, JSON.stringify(scopes));
+      }
+
+      this.addAudit({
+        actor: actor?.name || 'Admin',
+        actorId: actor?.id || '',
+        actorRole: actor?.role || 'Admin',
+        category: 'Security',
+        targetId: roleId,
+        action: `Created custom role "${name}" (portal workspace: ${baseRole})`,
+      });
+      this.bumpRevision();
+      return this.getState(actor).roleDefinitions.find((r) => r.id === roleId);
+    });
+  }
+
+  updateRole(id, payload, actor) {
+    const rd = this.db.prepare('SELECT * FROM role_definitions WHERE id = ?').get(id);
+    if (!rd) throw { status: 404, message: `Role ${id} not found.` };
+
+    return this.tx(() => {
+      const changes = [];
+      let nextName = rd.name;
+      let nextBaseRole = rd.base_role;
+
+      if (payload?.name !== undefined) {
+        const trimmed = String(payload.name).trim();
+        if (trimmed.length < 2 || trimmed.length > 60) {
+          throw { status: 400, message: 'Role name must be between 2 and 60 characters.' };
+        }
+        if (trimmed.toLowerCase() !== rd.name.toLowerCase()) {
+          if (rd.is_system) {
+            throw { status: 400, message: 'Built-in system role names cannot be renamed.' };
+          }
+          const dup = this.db
+            .prepare('SELECT id FROM role_definitions WHERE lower(name) = lower(?) AND id != ?')
+            .get(trimmed, id);
+          if (dup) throw { status: 400, message: `Role name "${trimmed}" already exists.` };
+          nextName = trimmed;
+          changes.push(`renamed → ${trimmed}`);
+        }
+      }
+
+      if (payload?.baseRole !== undefined && payload.baseRole !== rd.base_role) {
+        if (rd.is_system) {
+          throw { status: 400, message: 'Built-in system workspace mappings cannot be changed.' };
+        }
+        const br = String(payload.baseRole).trim();
+        if (!['Admin', 'Director', 'Manager', 'Employee'].includes(br)) {
+          throw { status: 400, message: `Invalid portal base workspace "${br}".` };
+        }
+        nextBaseRole = br;
+        changes.push(`workspace → ${br}`);
+      }
+
+      if (nextName !== rd.name || nextBaseRole !== rd.base_role) {
+        this.db.prepare('UPDATE role_definitions SET name = ?, base_role = ? WHERE id = ?').run(nextName, nextBaseRole, id);
+        if (nextBaseRole !== rd.base_role) {
+          this.db.prepare('UPDATE users SET role = ? WHERE role_id = ?').run(nextBaseRole, id);
+        }
+      }
+
+      const permList = [];
+      if (payload?.serviceId) {
+        permList.push({
+          serviceId: payload.serviceId,
+          settingsEnabled: payload.settingsEnabled,
+          operateEnabled: payload.operateEnabled,
+          scopes: payload.scopes,
+        });
+      } else if (Array.isArray(payload?.permissions)) {
+        permList.push(...payload.permissions);
+      }
+
+      for (const p of permList) {
+        if (!p?.serviceId) continue;
+        const item = this.db.prepare('SELECT id, name, settings_enabled, operate_enabled FROM service_items WHERE id = ?').get(p.serviceId);
+        if (!item) throw { status: 404, message: `Service item ${p.serviceId} not found.` };
+
+        const existing = this.db
+          .prepare('SELECT settings_enabled, operate_enabled, scopes_json FROM role_permissions WHERE role_id = ? AND service_id = ?')
+          .get(id, item.id);
+        let settingsEnabled = existing ? existing.settings_enabled : item.settings_enabled;
+        let operateEnabled = existing ? existing.operate_enabled : item.operate_enabled;
+        let scopesJson = existing ? existing.scopes_json : '[]';
+
+        if (p.settingsEnabled !== undefined) settingsEnabled = p.settingsEnabled ? 1 : 0;
+        if (p.operateEnabled !== undefined) operateEnabled = p.operateEnabled ? 1 : 0;
+        if (Array.isArray(p.scopes)) {
+          const cleanScopes = [...new Set(p.scopes.map((s) => String(s).trim()).filter(Boolean))];
+          scopesJson = JSON.stringify(cleanScopes);
+        }
+
+        this.db
+          .prepare(
+            `INSERT INTO role_permissions (role_id, service_id, settings_enabled, operate_enabled, scopes_json)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(role_id, service_id) DO UPDATE SET
+               settings_enabled = excluded.settings_enabled,
+               operate_enabled = excluded.operate_enabled,
+               scopes_json = excluded.scopes_json`
+          )
+          .run(id, item.id, settingsEnabled, operateEnabled, scopesJson);
+        changes.push(`${item.name}`);
+      }
+
+      if (changes.length > 0) {
+        this.addAudit({
+          actor: actor?.name || 'Admin',
+          actorId: actor?.id || '',
+          actorRole: actor?.role || 'Admin',
+          category: 'Security',
+          targetId: id,
+          action: `Updated role "${nextName}" permissions (${changes.join(', ')})`,
+        });
+        this.bumpRevision();
+      }
+      return this.getState(actor).roleDefinitions.find((r) => r.id === id);
     });
   }
 
