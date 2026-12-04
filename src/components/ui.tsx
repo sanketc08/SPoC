@@ -167,6 +167,7 @@ export function KpiCard({
   tone = 'default',
   delay = 0,
   onClick,
+  className = '',
 }: {
   label: string;
   value: string | number;
@@ -174,6 +175,7 @@ export function KpiCard({
   tone?: 'default' | 'brand' | 'warn' | 'danger' | 'success';
   delay?: number;
   onClick?: () => void;
+  className?: string;
 }) {
   const toneColor =
     tone === 'brand'
@@ -205,18 +207,20 @@ export function KpiCard({
       whileHover={{ y: -3, transition: { duration: 0.16 } }}
       whileTap={onClick ? { scale: 0.985 } : undefined}
       onClick={onClick}
-      className={`group relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-4 shadow-card transition-shadow hover:shadow-elevated ${
+      className={`group relative flex aspect-square max-h-[145px] w-full flex-col items-center justify-center overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-3 text-center shadow-card transition-shadow hover:shadow-elevated ${
         onClick ? 'cursor-pointer hover:border-brand-300' : ''
-      }`}
+      } ${className}`}
     >
       <span
         className={`absolute left-0 right-0 top-0 h-1 opacity-75 transition-opacity group-hover:opacity-100 ${topBar}`}
       />
-      <div className={`text-2xl font-extrabold tracking-tight ${toneColor}`}>
+      <div className={`text-xl font-extrabold tracking-tight sm:text-2xl ${toneColor}`}>
         <AnimatedValue value={value} />
       </div>
-      <div className="mt-0.5 text-xs font-semibold text-slate-700">{label}</div>
-      {sub && <div className="mt-1 text-[11px] font-medium text-slate-600">{sub}</div>}
+      <div className="mt-1 text-[10.5px] font-bold uppercase tracking-wider text-brand-700 leading-tight">
+        {label}
+      </div>
+      {sub && <div className="mt-0.5 text-[10px] font-medium text-slate-500 leading-tight">{sub}</div>}
     </motion.div>
   );
 }

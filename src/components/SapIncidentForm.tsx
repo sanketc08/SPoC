@@ -234,7 +234,7 @@ export function SapIncidentForm({
 
   const inputCls =
     'w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:bg-ash-50 disabled:text-slate-500';
-  const labelCls = 'mb-1 block text-[10px] font-bold uppercase tracking-wider text-ash-500';
+  const labelCls = 'mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700';
 
   const attachmentsList = mode === 'create' ? draft.attachments : ticket?.attachments || draft.attachments;
   const remarksRows = ticket?.updateRemarks || [];

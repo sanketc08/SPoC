@@ -82,9 +82,15 @@ async function completeFirstLogin(identifier, tempPwd, newPwd) {
 try {
   await waitForHealth();
 
-  // SEC-01 / NEG-11: Unauthenticated state & tickets blocked
+  // SEC-01 / NEG-11: Unauthenticated state & tickets blocked; forgot-password non-enumerating
   assert.equal((await apiJson('GET', '/api/state', null)).status, 401);
   assert.equal((await apiJson('GET', '/api/tickets', null)).status, 401);
+  assert.equal((await apiJson('POST', '/api/auth/forgot-password', null, { identifier: '' })).status, 400);
+  const fpKnown = await apiJson('POST', '/api/auth/forgot-password', null, { identifier: 'admin@spoc.local' });
+  const fpUnknown = await apiJson('POST', '/api/auth/forgot-password', null, { identifier: 'nobody@example.com' });
+  assert.equal(fpKnown.status, 200);
+  assert.equal(fpUnknown.status, 200);
+  assert.equal(fpKnown.data.message, fpUnknown.data.message);
 
   // N-15 CORS allowlist: unknown origin receives NO Access-Control-Allow-Origin header
   const foreignCors = await fetch(`${BASE}/api/health`, { headers: { Origin: 'https://evil-attacker.example' } });
@@ -357,6 +363,52 @@ try {
   // SEC-05: Deactivated user existing token fails IMMEDIATELY on API!
   assert.equal((await apiJson('PATCH', `/api/users/${e2.id}`, admToken, { active: false })).status, 200);
   assert.equal((await apiJson('GET', '/api/state', emp2Token)).status, 401);
+
+  // Roles & User Password Reset (#5 & #6): Custom role creation + permission enforcement + internal password reset
+  const roleRes = await apiJson('POST', '/api/roles', admToken, {
+    name: 'Restricted Basis',
+    baseRole: 'Employee',
+  });
+  assert.equal(roleRes.status, 200);
+  const restrictedRole = roleRes.data.role;
+  assert.equal(restrictedRole.baseRole, 'Employee');
+
+  const rolePatch = await apiJson('PATCH', `/api/roles/${restrictedRole.id}`, admToken, {
+    serviceId: 'SVC-TIME-1',
+    operateEnabled: false,
+  });
+  assert.equal(rolePatch.status, 200);
+
+  const uCustomRes = await apiJson('POST', '/api/users', admToken, {
+    name: 'Karan Restricted',
+    email: 'karan.restricted@spoc.local',
+    roleId: restrictedRole.id,
+  });
+  assert.equal(uCustomRes.status, 200);
+  assert.ok(uCustomRes.data.temporaryPassword);
+  assert.equal(uCustomRes.data.user.role, 'Employee');
+  assert.equal(uCustomRes.data.user.roleId, restrictedRole.id);
+  assert.equal(uCustomRes.data.user.roleName, 'Restricted Basis');
+
+  const customToken = await completeFirstLogin(
+    'karan.restricted@spoc.local',
+    uCustomRes.data.temporaryPassword,
+    'KaranCustom#2026'
+  );
+  assert.equal((await apiJson('POST', `/api/tickets/${tk.id}/hours`, customToken, { hours: 1 })).status, 403);
+
+  // Admin self-reset blocked (400), other user reset issues unique one-time temporary password (200)
+  assert.equal((await apiJson('POST', '/api/users/A1/reset-password', admToken, {})).status, 400);
+  const resetUserRes = await apiJson('POST', `/api/users/${uCustomRes.data.user.id}/reset-password`, admToken, {});
+  assert.equal(resetUserRes.status, 200);
+  assert.ok(resetUserRes.data.temporaryPassword);
+  assert.equal((await apiJson('GET', '/api/state', customToken)).status, 401);
+  const reAuthRes = await apiJson('POST', '/api/auth/login', null, {
+    identifier: 'karan.restricted@spoc.local',
+    password: resetUserRes.data.temporaryPassword,
+  });
+  assert.equal(reAuthRes.status, 200);
+  assert.equal(reAuthRes.data.actor.mustChangePassword, true);
 
   // N-11: Reset requires RESET SPOC, clears operational tables & uploads ONLY, preserves users/clients/projects/audit_log!
   assert.equal((await apiJson('POST', '/api/reset', admToken, {})).status, 400);

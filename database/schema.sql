@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash       TEXT NOT NULL,
   department          TEXT NOT NULL DEFAULT 'SAP Delivery',
   role                TEXT NOT NULL CHECK (role IN ('Admin', 'Director', 'Manager', 'Employee')),
+  role_id             TEXT NOT NULL DEFAULT '',
   color               TEXT NOT NULL DEFAULT '#2563EB',
   cap                 INTEGER NOT NULL DEFAULT 40 CHECK (cap BETWEEN 5 AND 80),
   hourly_cost         REAL NOT NULL DEFAULT 65 CHECK (hourly_cost >= 0),
@@ -281,6 +282,23 @@ CREATE TABLE IF NOT EXISTS service_scopes (
   item_id     TEXT NOT NULL REFERENCES service_items(id) ON DELETE CASCADE,
   scope_label TEXT NOT NULL,
   PRIMARY KEY (item_id, scope_label)
+);
+
+CREATE TABLE IF NOT EXISTS role_definitions (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  base_role   TEXT NOT NULL CHECK (base_role IN ('Admin', 'Director', 'Manager', 'Employee')),
+  is_system   INTEGER NOT NULL DEFAULT 0 CHECK (is_system IN (0, 1)),
+  created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS role_permissions (
+  role_id           TEXT NOT NULL REFERENCES role_definitions(id) ON DELETE CASCADE,
+  service_id        TEXT NOT NULL REFERENCES service_items(id) ON DELETE CASCADE,
+  settings_enabled  INTEGER NOT NULL DEFAULT 1 CHECK (settings_enabled IN (0, 1)),
+  operate_enabled   INTEGER NOT NULL DEFAULT 1 CHECK (operate_enabled IN (0, 1)),
+  scopes_json       TEXT NOT NULL DEFAULT '[]',
+  PRIMARY KEY (role_id, service_id)
 );
 
 CREATE TABLE IF NOT EXISTS audit_log (

@@ -281,7 +281,7 @@ export function EmployeePortal({
           <form onSubmit={handleTravelSubmit} className="space-y-3 text-xs">
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   Project (Optional)
                 </label>
                 <select
@@ -298,7 +298,7 @@ export function EmployeePortal({
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   Travel Mode
                 </label>
                 <select
@@ -313,7 +313,7 @@ export function EmployeePortal({
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   From Location *
                 </label>
                 <input
@@ -325,7 +325,7 @@ export function EmployeePortal({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   To Location *
                 </label>
                 <input
@@ -337,7 +337,7 @@ export function EmployeePortal({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   Departure Date *
                 </label>
                 <input
@@ -349,7 +349,7 @@ export function EmployeePortal({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   Return Date *
                 </label>
                 <input
@@ -361,7 +361,7 @@ export function EmployeePortal({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   Estimated Cost ({getCurrencySymbol(state.settings?.currency)})
                 </label>
                 <input
@@ -373,7 +373,7 @@ export function EmployeePortal({
                 />
               </div>
               <div className="flex items-end pb-1.5">
-                <label className="flex items-center gap-2 font-semibold text-slate-700">
+                <label className="flex items-center gap-2 font-bold text-brand-700">
                   <input
                     type="checkbox"
                     checked={trAccom}
@@ -384,7 +384,7 @@ export function EmployeePortal({
               </div>
             </div>
             <div>
-              <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                 Business Purpose *
               </label>
               <input
@@ -459,7 +459,7 @@ export function EmployeePortal({
           <form onSubmit={handleSosSubmit} className="space-y-3 text-xs">
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   SOS Matter / Category
                 </label>
                 <select
@@ -475,7 +475,7 @@ export function EmployeePortal({
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   Urgency
                 </label>
                 <select
@@ -489,7 +489,7 @@ export function EmployeePortal({
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   Related Project (Optional)
                 </label>
                 <select
@@ -506,7 +506,7 @@ export function EmployeePortal({
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   Current Location / Site
                 </label>
                 <input
@@ -518,7 +518,7 @@ export function EmployeePortal({
               </div>
             </div>
             <div>
-              <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                 Issue Subject *
               </label>
               <input
@@ -530,8 +530,8 @@ export function EmployeePortal({
               />
             </div>
             <div>
-              <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
-                Details & Immediate Need
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
+                Details &amp; Immediate Need
               </label>
               <textarea
                 rows={2}

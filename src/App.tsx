@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Command, LayoutGrid, LogOut, Menu, Radio, ShieldCheck, Users, X } from 'lucide-react';
+import { Check, Command, LogOut, Menu, Palette, Radio, ShieldCheck, Users, X } from 'lucide-react';
+import sgnLogo from './assets/sgn-logo.jpg';
 import { api, getAuthToken, setAuthToken } from './lib/api';
-import { applyPortalTheme } from './lib/themes';
+import { applyPortalTheme, PORTAL_THEMES } from './lib/themes';
 import { usePortalStore } from './hooks/usePortalStore';
-import { ActorIdentity, Ticket, TicketStatus } from './types';
+import { ActorIdentity, ThemeId, Ticket, TicketStatus } from './types';
 import { Avatar } from './components/ui';
 import { LoginScreen } from './components/LoginScreen';
 import { CommandPalette, ROLE_TABS } from './components/CommandPalette';
@@ -63,6 +64,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [quickCreateSignal, setQuickCreateSignal] = useState(0);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [paletteMenuOpen, setPaletteMenuOpen] = useState(false);
 
   // Sync theme globally for both login screen & workspace
   useEffect(() => {
@@ -277,16 +279,15 @@ export default function App() {
 
         {/* Tier 2: Crisp White Primary Nav Bar (Responsive at 390px, 1024px & Desktop) */}
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-2 px-3 py-2 sm:gap-3 sm:px-6 lg:flex-nowrap">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <motion.div
-              whileHover={{ scale: 1.04 }}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-600 to-brand-900 text-white shadow-sm"
-            >
-              <LayoutGrid className="h-4.5 w-4.5" />
-            </motion.div>
+          <div className="flex min-w-0 items-center gap-3">
+            <img
+              src={sgnLogo}
+              alt="SGN Logo"
+              className="h-9 w-auto shrink-0 rounded-md object-contain sm:h-10"
+            />
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-sm font-extrabold tracking-tight text-slate-900">
-                <span className="truncate">SGN · SPoC</span>
+              <div className="flex items-center gap-2 tracking-tight text-slate-900">
+                <span className="truncate text-xl font-black text-brand-600 sm:text-2xl">SPoC</span>
                 <span className="shrink-0 rounded-full border border-brand-200 bg-brand-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-700">
                   {sessionActor.role}
                 </span>
@@ -338,6 +339,95 @@ export default function App() {
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
               <span>Rev #{state.meta.revision}</span>
             </div>
+
+            {role === 'Admin' && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setPaletteMenuOpen((v) => !v)}
+                  title="Portal Theme & Currency Palette"
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                    paletteMenuOpen
+                      ? 'border-brand-600 bg-brand-50 text-brand-700'
+                      : 'border-slate-200 bg-white text-brand-700 hover:border-brand-300 hover:bg-brand-50/50'
+                  }`}
+                >
+                  <Palette className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Palette</span>
+                </button>
+                {paletteMenuOpen && (
+                  <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xl">
+                    <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-brand-700">
+                        Color Palette &amp; Currency
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPaletteMenuOpen(false)}
+                        className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <div className="space-y-1.5">
+                      {PORTAL_THEMES.map((theme) => {
+                        const isActive = (state.settings?.themeId || 'sgn-royal') === theme.id;
+                        return (
+                          <button
+                            key={theme.id}
+                            type="button"
+                            onClick={async () => {
+                              await runAction(
+                                () => api.updateSettings({ themeId: theme.id as ThemeId }, sessionActor),
+                                `Theme switched to ${theme.name}`
+                              );
+                            }}
+                            className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition ${
+                              isActive
+                                ? 'border-brand-600 bg-brand-50/60'
+                                : 'border-slate-200 hover:border-brand-300 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span
+                              className="h-5 w-5 shrink-0 rounded-full border border-white shadow-sm"
+                              style={{ backgroundColor: theme.swatchPrimary }}
+                            />
+                            <span
+                              className="h-3.5 w-3.5 shrink-0 rounded-full border border-white shadow-sm"
+                              style={{ backgroundColor: theme.swatchAccent }}
+                            />
+                            <span className="flex-1 truncate text-xs font-bold text-slate-800">
+                              {theme.name}
+                            </span>
+                            {isActive && <Check className="h-3.5 w-3.5 text-brand-600" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-3 border-t border-slate-100 pt-2.5">
+                      <label className="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-brand-700">
+                        Costing Currency
+                      </label>
+                      <select
+                        value={state.settings?.currency || 'INR'}
+                        onChange={async (e) => {
+                          const nextCurrency = e.target.value as 'INR' | 'USD' | 'EUR';
+                          await runAction(
+                            () => api.updateSettings({ currency: nextCurrency }, sessionActor),
+                            `Currency updated to ${nextCurrency}`
+                          );
+                        }}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:border-brand-500 focus:outline-none"
+                      >
+                        <option value="INR">INR (₹)</option>
+                        <option value="USD">USD ($)</option>
+                        <option value="EUR">EUR (€)</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-2 py-1">
               <Avatar name={sessionActor.name} color={sessionActor.color} size={26} online />
@@ -421,6 +511,7 @@ export default function App() {
                   tab={tab}
                   state={state}
                   actor={sessionActor}
+                  presence={presence}
                   onCreateUser={async (payload) => {
                     const res = await runAction(
                       () => api.createUser(payload, sessionActor),
@@ -436,6 +527,13 @@ export default function App() {
                       )
                     )
                   }
+                  onResetUserPassword={async (id) => {
+                    const res = await runAction(
+                      () => api.resetUserPassword(id, sessionActor),
+                      'One-time temporary password generated (forced change on next login)'
+                    );
+                    return res?.temporaryPassword || null;
+                  }}
                   onCreateClient={async (payload) => {
                     const res = await runAction(
                       () => api.createClient(payload, sessionActor),
@@ -458,16 +556,18 @@ export default function App() {
                     );
                     return res?.temporaryPassword || null;
                   }}
-                  onUpdateService={async (id, payload) => {
+                  onCreateRole={async (payload) =>
+                    Boolean(
+                      await runAction(
+                        () => api.createRole(payload, sessionActor),
+                        `Role "${payload.name}" created`
+                      )
+                    )
+                  }
+                  onUpdateRole={async (id, payload) => {
                     await runAction(
-                      () => api.updateServiceConfig(id, payload, sessionActor),
-                      'SPoC service configuration updated'
-                    );
-                  }}
-                  onUpdateSettings={async (payload) => {
-                    await runAction(
-                      () => api.updateSettings(payload, sessionActor),
-                      'Portal branding & settings updated'
+                      () => api.updateRole(id, payload, sessionActor),
+                      'Role permissions updated'
                     );
                   }}
                   onResetDemo={async (confirmText) => {
@@ -839,7 +939,7 @@ function ForcePasswordChangeModal({
         </p>
         <form onSubmit={submit} className="mt-4 space-y-3">
           <div>
-            <label className="mb-1 block text-[10.5px] font-bold uppercase text-slate-500">
+            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
               Temporary / Current Password
             </label>
             <input
@@ -851,7 +951,7 @@ function ForcePasswordChangeModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[10.5px] font-bold uppercase text-slate-500">
+            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
               New Password (min 8 chars)
             </label>
             <input
@@ -863,7 +963,7 @@ function ForcePasswordChangeModal({
             />
           </div>
           <div>
-            <label className="mb-1 block text-[10.5px] font-bold uppercase text-slate-500">
+            <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
               Confirm New Password
             </label>
             <input

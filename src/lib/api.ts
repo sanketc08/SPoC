@@ -5,6 +5,8 @@ import {
   Client,
   PortalSettings,
   Project,
+  RoleDefinition,
+  RolePermissionItem,
   ServiceChildItem,
   SosRequest,
   Ticket,
@@ -104,6 +106,12 @@ export const api = {
     return res;
   },
 
+  forgotPassword: (identifier: string) =>
+    request<{ ok: boolean; message: string }>('/api/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ identifier }),
+    }),
+
   createTicket: (payload: Record<string, unknown>, actor: ActorIdentity) =>
     request<{ ticket: Ticket; state?: AppState }>(
       '/api/tickets',
@@ -200,6 +208,13 @@ export const api = {
       actor
     ),
 
+  resetUserPassword: (id: string, actor: ActorIdentity) =>
+    request<{ user: User; temporaryPassword: string; state: AppState }>(
+      `/api/users/${encodeURIComponent(id)}/reset-password`,
+      { method: 'POST', body: '{}' },
+      actor
+    ),
+
   createClient: (payload: Partial<Client> & { password?: string }, actor: ActorIdentity) =>
     request<{ client: Client; temporaryPassword: string; state: AppState }>(
       '/api/clients',
@@ -266,6 +281,35 @@ export const api = {
   updateServiceConfig: (id: string, payload: Partial<ServiceChildItem>, actor: ActorIdentity) =>
     request<{ service: ServiceChildItem; state: AppState }>(
       `/api/services/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      actor
+    ),
+
+  createRole: (
+    payload: { name: string; baseRole: string; permissions?: RolePermissionItem[] },
+    actor: ActorIdentity
+  ) =>
+    request<{ role: RoleDefinition; state: AppState }>(
+      '/api/roles',
+      { method: 'POST', body: JSON.stringify(payload) },
+      actor
+    ),
+
+  updateRole: (
+    id: string,
+    payload: {
+      name?: string;
+      baseRole?: string;
+      serviceId?: string;
+      settingsEnabled?: boolean;
+      operateEnabled?: boolean;
+      scopes?: string[];
+      permissions?: RolePermissionItem[];
+    },
+    actor: ActorIdentity
+  ) =>
+    request<{ role: RoleDefinition; state: AppState }>(
+      `/api/roles/${encodeURIComponent(id)}`,
       { method: 'PATCH', body: JSON.stringify(payload) },
       actor
     ),

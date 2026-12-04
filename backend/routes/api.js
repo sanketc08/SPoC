@@ -53,6 +53,15 @@ export function createApiRouter(repo, realtime) {
     })
   );
 
+  router.post(
+    '/auth/forgot-password',
+    handle((req) => {
+      const result = repo.requestPasswordReset(req.body);
+      realtime.broadcastState('Password reset request logged');
+      return result;
+    })
+  );
+
   // All data endpoints strictly require valid active session token (SEC-01, SEC-05)
   router.use(requireAuth);
 
@@ -198,6 +207,16 @@ export function createApiRouter(repo, realtime) {
   );
 
   router.post(
+    '/users/:id/reset-password',
+    requireRole('Admin'),
+    handle((req) => {
+      const { user, temporaryPassword } = repo.resetUserPassword(req.params.id, req.actor);
+      realtime.broadcastState(`One-time password generated for ${user.name}`);
+      return { user, temporaryPassword, state: repo.getState(req.actor) };
+    })
+  );
+
+  router.post(
     '/clients',
     requireRole('Admin'),
     handle((req) => {
@@ -287,6 +306,26 @@ export function createApiRouter(repo, realtime) {
       const service = repo.updateServiceConfig(req.params.id, req.body, req.actor);
       realtime.broadcastState('Service Matrix updated');
       return { service, state: repo.getState(req.actor) };
+    })
+  );
+
+  router.post(
+    '/roles',
+    requireRole('Admin'),
+    handle((req) => {
+      const roleDef = repo.createRole(req.body, req.actor);
+      realtime.broadcastState(`${req.actor.name} created role ${roleDef.name}`);
+      return { role: roleDef, state: repo.getState(req.actor) };
+    })
+  );
+
+  router.patch(
+    '/roles/:id',
+    requireRole('Admin'),
+    handle((req) => {
+      const roleDef = repo.updateRole(req.params.id, req.body, req.actor);
+      realtime.broadcastState(`${req.actor.name} updated role ${roleDef.name}`);
+      return { role: roleDef, state: repo.getState(req.actor) };
     })
   );
 

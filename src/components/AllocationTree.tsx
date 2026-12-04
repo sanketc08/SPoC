@@ -511,7 +511,7 @@ export function AllocationTree({
               ) : (
                 <div className="space-y-3">
                   <div>
-                    <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+                    <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                       Available Consultant (with Bandwidth)
                     </label>
                     <select
@@ -531,7 +531,7 @@ export function AllocationTree({
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+                      <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                         Requested Hours / Week
                       </label>
                       <input
@@ -544,7 +544,7 @@ export function AllocationTree({
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[10px] font-bold uppercase text-ash-500">
+                      <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                         Purpose / Ticket Ref
                       </label>
                       <input

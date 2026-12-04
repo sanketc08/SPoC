@@ -1,9 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, KeyRound, Palette, Plus, RotateCcw, Search, Trash2, UserCheck, UserX } from 'lucide-react';
+import { Activity, KeyRound, Plus, Radio, RotateCcw, Search, ShieldCheck, Trash2, UserCheck, UserX } from 'lucide-react';
 import { getCurrencySymbol } from '../lib/metrics';
-import { PORTAL_THEMES } from '../lib/themes';
-import { ActorIdentity, AppState, Client, ClientContact, PortalSettings, ServiceChildItem, ThemeId, User, UserRole } from '../types';
+import {
+  ActorIdentity,
+  AppState,
+  Client,
+  ClientContact,
+  PresenceUser,
+  RoleDefinition,
+  RolePermissionItem,
+  ServiceChildItem,
+  User,
+  UserRole,
+} from '../types';
 import { Avatar, Card, CrudToolbar, KpiCard } from './ui';
 import { ServiceMatrixPanel } from './ServiceMatrixPanel';
 
@@ -11,27 +21,48 @@ interface AdminPortalProps {
   tab: number;
   state: AppState;
   actor: ActorIdentity;
+  presence: PresenceUser[];
   onCreateUser: (payload: Partial<User>) => Promise<string | null>;
   onUpdateUser: (id: string, payload: Partial<User>) => Promise<boolean>;
+  onResetUserPassword: (id: string) => Promise<string | null>;
   onCreateClient: (payload: Partial<Client>) => Promise<string | null>;
   onUpdateClient: (id: string, payload: Partial<Client>) => Promise<boolean>;
   onResetClientPassword: (id: string) => Promise<string | null>;
-  onUpdateService: (id: string, payload: Partial<ServiceChildItem>) => Promise<void>;
-  onUpdateSettings: (payload: Partial<PortalSettings>) => Promise<void>;
+  onCreateRole: (payload: { name: string; baseRole: string; permissions?: RolePermissionItem[] }) => Promise<boolean>;
+  onUpdateRole: (
+    id: string,
+    payload: {
+      name?: string;
+      baseRole?: string;
+      serviceId?: string;
+      settingsEnabled?: boolean;
+      operateEnabled?: boolean;
+      scopes?: string[];
+    }
+  ) => Promise<void>;
   onResetDemo: (confirmText: string) => Promise<boolean>;
 }
+
+const DEFAULT_ROLE_FALLBACKS: RoleDefinition[] = [
+  { id: 'ROLE-ADMIN', name: 'Admin', baseRole: 'Admin', isSystem: true, permissions: [] },
+  { id: 'ROLE-DIRECTOR', name: 'Director', baseRole: 'Director', isSystem: true, permissions: [] },
+  { id: 'ROLE-MANAGER', name: 'Manager', baseRole: 'Manager', isSystem: true, permissions: [] },
+  { id: 'ROLE-EMPLOYEE', name: 'Employee', baseRole: 'Employee', isSystem: true, permissions: [] },
+];
 
 export function AdminPortal({
   tab,
   state,
   actor,
+  presence,
   onCreateUser,
   onUpdateUser,
+  onResetUserPassword,
   onCreateClient,
   onUpdateClient,
   onResetClientPassword,
-  onUpdateService,
-  onUpdateSettings,
+  onCreateRole,
+  onUpdateRole,
   onResetDemo,
 }: AdminPortalProps) {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
@@ -45,6 +76,20 @@ export function AdminPortal({
   const [issuedReset, setIssuedReset] = useState<{ company: string; code: string; tempPwd: string } | null>(null);
   const [resetModalOpen, setResetModalOpen] = useState(false);
   const [resetPhrase, setResetPhrase] = useState('');
+
+  const roleList = useMemo(
+    () => (state.roleDefinitions && state.roleDefinitions.length > 0 ? state.roleDefinitions : DEFAULT_ROLE_FALLBACKS),
+    [state.roleDefinitions]
+  );
+  const [selectedRoleId, setSelectedRoleId] = useState<string>('ROLE-EMPLOYEE');
+  const [newRoleName, setNewRoleName] = useState('');
+  const [newRoleBase, setNewRoleBase] = useState<UserRole>('Employee');
+
+  useEffect(() => {
+    if (!roleList.some((r) => r.id === selectedRoleId) && roleList[0]) {
+      setSelectedRoleId(roleList[0].id);
+    }
+  }, [roleList, selectedRoleId]);
 
   const [auditQuery, setAuditQuery] = useState('');
   const [auditCategory, setAuditCategory] = useState('All');
@@ -79,10 +124,12 @@ export function AdminPortal({
 
   function openUserForm(mode: 'create' | 'change' | 'display') {
     if (mode === 'create') {
+      const defaultRole = roleList.find((r) => r.baseRole === 'Employee') || roleList[0];
       setUserDraft({
         name: '',
         email: '',
-        role: 'Employee',
+        role: defaultRole?.baseRole || 'Employee',
+        roleId: defaultRole?.id || 'ROLE-EMPLOYEE',
         cap: 40,
         hourlyCost: 65,
         employeeCode: '',
@@ -191,16 +238,38 @@ export function AdminPortal({
     const ro = userFormMode === 'display';
     return (
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <KpiCard label="Total Accounts" value={counts.totalAccounts} sub="Users + Clients (live)" />
-          <KpiCard label="Active Managers" value={counts.mgrs} tone="brand" />
-          <KpiCard label="Active Employees" value={counts.emps} tone="brand" />
-          <KpiCard label="Active Clients" value={counts.activeClients} tone="success" />
+        <div className="flex flex-col gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-card lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-brand-700">
+              Workspace Directory Summary
+            </div>
+            <p className="max-w-md text-xs leading-relaxed text-slate-500">
+              Manage active internal SAP operators, custom role assignments, and external client organizations from one directory.
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-semibold">
+              <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-brand-700">
+                {counts.admins} Admin(s)
+              </span>
+              <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-slate-700">
+                {roleList.length} Configured Role(s)
+              </span>
+              <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-emerald-700">
+                {state.users.filter((u) => !u.active).length} Inactive
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:w-[540px] shrink-0">
+            <KpiCard label="Total Accounts" value={counts.totalAccounts} sub="Users + Clients" />
+            <KpiCard label="Managers" value={counts.mgrs} tone="brand" sub="Active" />
+            <KpiCard label="Employees" value={counts.emps} tone="brand" sub="Active" />
+            <KpiCard label="Clients" value={counts.activeClients} tone="success" sub="Active" />
+          </div>
         </div>
 
         <Card
-          title="Users & Roles"
-          subtitle="Select a row, then Change / Display · Soft deactivation preserves audit & ticket history"
+          title="Users & Directory"
+          subtitle="Select a row, then Change / Display · New users receive a generated dummy password & support Reset Password"
         >
           <CrudToolbar
             hasSelection={Boolean(selectedUserId)}
@@ -249,7 +318,7 @@ export function AdminPortal({
               </div>
               <div className="grid gap-3 sm:grid-cols-4">
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Full Name *
                   </label>
                   <input
@@ -260,7 +329,7 @@ export function AdminPortal({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Email
                   </label>
                   <input
@@ -272,23 +341,36 @@ export function AdminPortal({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
-                    Role
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
+                    User Role
                   </label>
                   <select
                     disabled={ro}
-                    value={userDraft.role || 'Employee'}
-                    onChange={(e) => setUserDraft({ ...userDraft, role: e.target.value as UserRole })}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs disabled:bg-slate-100"
+                    value={
+                      userDraft.roleId || `ROLE-${String(userDraft.role || 'Employee').toUpperCase()}`
+                    }
+                    onChange={(e) => {
+                      const picked = roleList.find((r) => r.id === e.target.value);
+                      if (picked) {
+                        setUserDraft({
+                          ...userDraft,
+                          roleId: picked.id,
+                          role: picked.baseRole,
+                        });
+                      }
+                    }}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 disabled:bg-slate-100"
                   >
-                    <option value="Employee">Employee</option>
-                    <option value="Manager">Manager</option>
-                    <option value="Director">Director</option>
-                    <option value="Admin">Admin</option>
+                    {roleList.map((rd) => (
+                      <option key={rd.id} value={rd.id}>
+                        {rd.name}
+                        {!rd.isSystem ? ` (${rd.baseRole})` : ''}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Weekly Cap (h) / Cost ({getCurrencySymbol(state.settings?.currency)}/h)
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -313,7 +395,7 @@ export function AdminPortal({
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Employee ID (Auto if blank)
                   </label>
                   <input
@@ -325,7 +407,7 @@ export function AdminPortal({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Designation
                   </label>
                   <input
@@ -337,7 +419,7 @@ export function AdminPortal({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     SAP Module / Cloud
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -370,7 +452,7 @@ export function AdminPortal({
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Experience / Mode
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -403,7 +485,7 @@ export function AdminPortal({
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Location
                   </label>
                   <input
@@ -415,7 +497,7 @@ export function AdminPortal({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Reporting To (Manager)
                   </label>
                   <select
@@ -435,7 +517,7 @@ export function AdminPortal({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Primary Skillset
                   </label>
                   <input
@@ -447,7 +529,7 @@ export function AdminPortal({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Secondary Skillset / DOJ
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -542,19 +624,26 @@ export function AdminPortal({
                       </td>
                       <td className="px-3 py-2.5 text-slate-500">{u.email}</td>
                       <td className="px-3 py-2.5">
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${
-                            u.role === 'Admin'
-                              ? 'bg-violet-100 text-violet-700'
-                              : u.role === 'Director'
-                                ? 'bg-ash-900 text-white'
-                                : u.role === 'Manager'
-                                  ? 'bg-brand-100 text-brand-700'
-                                  : 'bg-slate-100 text-slate-700'
-                          }`}
-                        >
-                          {u.role}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${
+                              u.role === 'Admin'
+                                ? 'bg-violet-100 text-violet-700'
+                                : u.role === 'Director'
+                                  ? 'bg-ash-900 text-white'
+                                  : u.role === 'Manager'
+                                    ? 'bg-brand-100 text-brand-700'
+                                    : 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
+                            {u.roleName || u.role}
+                          </span>
+                          {u.roleName && u.roleName !== u.role && (
+                            <span className="text-[10px] font-semibold text-slate-400">
+                              ({u.role})
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-3 py-2.5 font-semibold text-slate-700">{u.cap}h</td>
                       <td className="px-3 py-2.5">
@@ -575,33 +664,52 @@ export function AdminPortal({
                             u.role === 'Admin' &&
                             u.active &&
                             state.users.filter((x) => x.role === 'Admin' && x.active).length <= 1;
-                          if (u.active && (isSelf || isLastAdmin)) {
-                            return (
-                              <span className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10.5px] font-semibold text-slate-400">
-                                {isSelf ? 'Current Admin' : 'Protected Admin'}
-                              </span>
-                            );
-                          }
                           return (
-                            <button
-                              type="button"
-                              onClick={() => onUpdateUser(u.id, { active: !u.active })}
-                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
-                                u.active
-                                  ? 'border-slate-200 bg-white text-slate-700 hover:border-rose-300 hover:text-rose-700'
-                                  : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                              }`}
-                            >
-                              {u.active ? (
-                                <>
-                                  <UserX className="h-3 w-3" /> Deactivate
-                                </>
-                              ) : (
-                                <>
-                                  <UserCheck className="h-3 w-3" /> Reactivate
-                                </>
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              {!isSelf && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const tempPwd = await onResetUserPassword(u.id);
+                                    if (tempPwd) {
+                                      setIssuedUserPwd({
+                                        name: u.name,
+                                        email: u.email,
+                                        tempPwd,
+                                      });
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-brand-700 transition hover:border-brand-300 hover:bg-brand-50"
+                                >
+                                  <KeyRound className="h-3 w-3" /> Reset Password
+                                </button>
                               )}
-                            </button>
+                              {u.active && (isSelf || isLastAdmin) ? (
+                                <span className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10.5px] font-semibold text-slate-400">
+                                  {isSelf ? 'Current Admin' : 'Protected Admin'}
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => onUpdateUser(u.id, { active: !u.active })}
+                                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                                    u.active
+                                      ? 'border-slate-200 bg-white text-slate-700 hover:border-rose-300 hover:text-rose-700'
+                                      : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                  }`}
+                                >
+                                  {u.active ? (
+                                    <>
+                                      <UserX className="h-3 w-3" /> Deactivate
+                                    </>
+                                  ) : (
+                                    <>
+                                      <UserCheck className="h-3 w-3" /> Reactivate
+                                    </>
+                                  )}
+                                </button>
+                              )}
+                            </div>
                           );
                         })()}
                       </td>
@@ -666,7 +774,7 @@ export function AdminPortal({
             </h4>
             <div className="grid gap-3 sm:grid-cols-5">
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   Primary Contact *
                 </label>
                 <input
@@ -677,7 +785,7 @@ export function AdminPortal({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   Company Name *
                 </label>
                 <input
@@ -688,7 +796,7 @@ export function AdminPortal({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   Code *
                 </label>
                 <input
@@ -701,7 +809,7 @@ export function AdminPortal({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   Primary Email *
                 </label>
                 <input
@@ -713,7 +821,7 @@ export function AdminPortal({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                   Account Status
                 </label>
                 <select
@@ -948,27 +1056,225 @@ export function AdminPortal({
     );
   }
 
-  // Tab 2: Services / Forms Access & Scope Matrix
+  // Tab 2: Roles & Permissions Matrix
   if (tab === 2) {
+    const activeRole = roleList.find((r) => r.id === selectedRoleId) || roleList[0];
+    const permByService = new Map((activeRole?.permissions || []).map((p) => [p.serviceId, p]));
+    const roleGroups = (state.serviceMatrix || []).map((g) => ({
+      ...g,
+      children: g.children.map((c) => {
+        const p = permByService.get(c.id);
+        return p
+          ? {
+              ...c,
+              settingsEnabled: p.settingsEnabled,
+              operateEnabled: p.operateEnabled,
+              scopes: p.scopes,
+            }
+          : c;
+      }),
+    }));
+
     return (
       <div className="space-y-4">
         <Card
-          title="Services / Forms Configuration"
-          subtitle="Toggle module settings, operational access & project/location scope chips in real time"
+          title="Roles & Module Permissions"
+          subtitle="Create custom roles and configure each role's module permissions before assigning them to users"
         >
-          <ServiceMatrixPanel
-            groups={state.serviceMatrix || []}
-            onUpdateService={onUpdateService}
-          />
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const trimmed = newRoleName.trim();
+              if (!trimmed) return;
+              const ok = await onCreateRole({ name: trimmed, baseRole: newRoleBase });
+              if (ok) {
+                setNewRoleName('');
+              }
+            }}
+            className="mb-5 grid items-end gap-3 rounded-xl border border-brand-200 bg-brand-50/35 p-4 sm:grid-cols-[1.5fr_1fr_auto]"
+          >
+            <div>
+              <label
+                htmlFor="spoc-role-name"
+                className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700"
+              >
+                Create Role Name *
+              </label>
+              <input
+                id="spoc-role-name"
+                required
+                value={newRoleName}
+                onChange={(e) => setNewRoleName(e.target.value)}
+                placeholder="e.g. L2 Basis Lead, Senior Triage Lead"
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-brand-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="spoc-role-base"
+                className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700"
+              >
+                Portal Workspace View
+              </label>
+              <select
+                id="spoc-role-base"
+                value={newRoleBase}
+                onChange={(e) => setNewRoleBase(e.target.value as UserRole)}
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-brand-500 focus:outline-none"
+              >
+                <option value="Employee">Employee Workspace</option>
+                <option value="Manager">Manager Workspace</option>
+                <option value="Director">Director Workspace</option>
+                <option value="Admin">Admin Workspace</option>
+              </select>
+            </div>
+            <button
+              type="submit"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-brand-700"
+            >
+              <Plus className="h-3.5 w-3.5" /> Create Role
+            </button>
+          </form>
+
+          <div className="mb-4">
+            <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-brand-700">
+              Select Role to Configure Permissions ({roleList.length})
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {roleList.map((rd) => {
+                const isSelected = rd.id === activeRole?.id;
+                const assignedCount = state.users.filter(
+                  (u) => (u.roleId || `ROLE-${u.role.toUpperCase()}`) === rd.id
+                ).length;
+                return (
+                  <button
+                    key={rd.id}
+                    type="button"
+                    onClick={() => setSelectedRoleId(rd.id)}
+                    className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                      isSelected
+                        ? 'border-brand-600 bg-brand-600 text-white shadow-sm'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-brand-300 hover:bg-brand-50/40'
+                    }`}
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>{rd.name}</span>
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                        isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {rd.baseRole} · {assignedCount}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {activeRole && (
+            <ServiceMatrixPanel
+              groups={roleGroups}
+              headerLabel={`${activeRole.name} · Modules & Operations`}
+              onUpdateService={async (serviceId, patch: Partial<ServiceChildItem>) => {
+                await onUpdateRole(activeRole.id, {
+                  serviceId,
+                  settingsEnabled: patch.settingsEnabled,
+                  operateEnabled: patch.operateEnabled,
+                  scopes: patch.scopes,
+                });
+              }}
+            />
+          )}
         </Card>
       </div>
     );
   }
 
-  // Tab 3: Live Audit Log
-  if (tab === 3) {
-    const categories = ['All', 'Ticket', 'Assignment', 'Allocation', 'Rating', 'Travel', 'SOS', 'SLA', 'Comment', 'Timesheet', 'User', 'Client', 'Project', 'Security', 'Branding'];
-    return (
+  // Tab 3: Live Audit Log & Live Traffic KPI Board
+  const categories = ['All', 'Ticket', 'Assignment', 'Allocation', 'Rating', 'Travel', 'SOS', 'SLA', 'Comment', 'Timesheet', 'User', 'Client', 'Project', 'Security', 'Branding'];
+  const onlineUniqueIds = new Set(presence.map((p) => p.actorId).filter(Boolean));
+  if (actor?.id) onlineUniqueIds.add(actor.id);
+  const onlineCount = onlineUniqueIds.size;
+  const totalActiveAccounts =
+    state.users.filter((u) => u.active).length + state.clients.filter((c) => c.active).length;
+  const offlineCount = Math.max(0, totalActiveAccounts - onlineCount);
+  const activeTaskLoads = state.tickets.filter((t) =>
+    ['Open', 'In Progress', 'Escalated', 'Reopened'].includes(t.status)
+  ).length;
+  const pendingApprovals =
+    (state.allocationRequests || []).filter((a) => a.status === 'Pending').length +
+    (state.travelRequests || []).filter((t) => t.status === 'Pending').length +
+    (state.sosRequests || []).filter((s) => s.status !== 'Resolved').length;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-card lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex-1 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+              <Activity className="h-4 w-4" />
+            </span>
+            <div>
+              <div className="text-xs font-extrabold uppercase tracking-wider text-brand-700">
+                Live Traffic KPI Board
+              </div>
+              <div className="text-[11px] font-medium text-slate-500">
+                Real-time online presence, offline account pool &amp; active task workload
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+              <Radio className="h-3 w-3 animate-pulse" />
+              {Math.max(1, presence.length)} Live Socket Session(s)
+            </span>
+          </div>
+
+          {presence.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-brand-700">
+                Live Connected:
+              </span>
+              {presence.map((p) => (
+                <span
+                  key={p.sessionId}
+                  className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/70 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  {p.actorName} ({p.actorRole}) · {p.activeView}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:w-[540px] shrink-0">
+          <KpiCard
+            label="Online Users"
+            value={onlineCount}
+            sub={`${Math.max(1, presence.length)} session(s)`}
+            tone="success"
+          />
+          <KpiCard
+            label="Offline Users"
+            value={offlineCount}
+            sub={`of ${totalActiveAccounts} active`}
+            tone="default"
+          />
+          <KpiCard
+            label="Task Loads"
+            value={activeTaskLoads}
+            sub={`${pendingApprovals} pending`}
+            tone="brand"
+          />
+          <KpiCard
+            label="Audit Events"
+            value={state.auditLog.length}
+            sub="Logged"
+            tone="warn"
+          />
+        </div>
+      </div>
+
       <Card
         title="Live Audit Log"
         subtitle="Every creation, role change, assignment, SLA escalation, password reset & closure is recorded live"
@@ -990,7 +1296,7 @@ export function AdminPortal({
             <div className="font-extrabold">Confirm Operational Data Clear (Users, Clients, Projects &amp; Audit Preserved)</div>
             <p className="mt-1 text-rose-800">
               A verified database backup is taken first (aborts if backup fails). Only operational tickets, attachments,
-              allocations, travel, and SOS records are cleared; accounts, clients, projects, service matrix, and audit log remain intact.
+              allocations, travel, and SOS records are cleared; accounts, clients, projects, roles, and audit log remain intact.
               Type <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold">RESET SPOC</code> below to confirm:
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -1082,107 +1388,6 @@ export function AdminPortal({
               ))}
             </tbody>
           </table>
-        </div>
-      </Card>
-    );
-  }
-
-  // Tab 3: Theme & Branding
-  const activeThemeId = state.settings?.themeId || 'blue-ash';
-
-  return (
-    <div className="space-y-4">
-      <Card
-        title="Corporate Theme & Appearance"
-        subtitle="Changes apply instantly across all connected operators via live sync"
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={state.settings?.currency || 'INR'}
-              onChange={(e) =>
-                onUpdateSettings({ currency: e.target.value as 'INR' | 'USD' | 'EUR' })
-              }
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700"
-              title="Portal Costing Currency"
-            >
-              <option value="INR">Currency: INR (₹)</option>
-              <option value="USD">Currency: USD ($)</option>
-              <option value="EUR">Currency: EUR (€)</option>
-            </select>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-[11px] font-bold text-brand-700">
-              <Palette className="h-3.5 w-3.5" />
-              Synced Workspace Theme
-            </span>
-          </div>
-        }
-      >
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {PORTAL_THEMES.map((theme) => {
-            const isActive = activeThemeId === theme.id;
-            return (
-              <motion.button
-                key={theme.id}
-                type="button"
-                whileHover={{ y: -2 }}
-                onClick={() => onUpdateSettings({ themeId: theme.id as ThemeId })}
-                className={`flex flex-col rounded-2xl border-2 p-4 text-left transition ${
-                  isActive
-                    ? 'border-brand-600 bg-brand-50/40 shadow-card'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}
-              >
-                {/* Mini corporate header preview */}
-                <div
-                  className="mb-3 flex items-center gap-2 rounded-xl px-3 py-2"
-                  style={{ backgroundColor: theme.swatchAsh }}
-                >
-                  <span
-                    className="h-3 w-8 rounded-md"
-                    style={{ backgroundColor: theme.swatchPrimary }}
-                  />
-                  <span className="h-2 w-10 rounded bg-white/30" />
-                  <span
-                    className="ml-auto h-2.5 w-2.5 rounded-full"
-                    style={{ backgroundColor: theme.swatchAccent }}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold text-slate-900">{theme.name}</span>
-                  {isActive && (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                      <Check className="h-3 w-3" /> Active
-                    </span>
-                  )}
-                </div>
-
-                <p className="mt-1 flex-1 text-[11px] leading-relaxed text-slate-500">
-                  {theme.tagline}
-                </p>
-
-                <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-2.5">
-                  <span
-                    className="h-4 w-4 rounded-full ring-1 ring-black/10"
-                    style={{ backgroundColor: theme.swatchPrimary }}
-                    title="Primary Blue / Brand"
-                  />
-                  <span
-                    className="h-4 w-4 rounded-full ring-1 ring-black/10"
-                    style={{ backgroundColor: theme.swatchAsh }}
-                    title="Corporate Ash Header"
-                  />
-                  <span
-                    className="h-4 w-4 rounded-full ring-1 ring-black/10"
-                    style={{ backgroundColor: theme.swatchAccent }}
-                    title="Accent"
-                  />
-                  <span className="ml-auto font-mono text-[10px] text-slate-400">
-                    {theme.swatchPrimary}
-                  </span>
-                </div>
-              </motion.button>
-            );
-          })}
         </div>
       </Card>
     </div>

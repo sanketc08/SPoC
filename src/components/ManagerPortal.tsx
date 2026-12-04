@@ -540,7 +540,7 @@ export function ManagerPortal({
               </h4>
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Project Name *
                   </label>
                   <input
@@ -551,7 +551,7 @@ export function ManagerPortal({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Project Code *
                   </label>
                   <input
@@ -562,7 +562,7 @@ export function ManagerPortal({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Client
                   </label>
                   <select
@@ -579,7 +579,7 @@ export function ManagerPortal({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Type
                   </label>
                   <select
@@ -598,7 +598,7 @@ export function ManagerPortal({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Lead Manager
                   </label>
                   <select
@@ -615,7 +615,7 @@ export function ManagerPortal({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Status
                   </label>
                   <select
@@ -634,7 +634,7 @@ export function ManagerPortal({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Project Value ({getCurrencySymbol(state.settings?.currency)})
                   </label>
                   <input
@@ -646,7 +646,7 @@ export function ManagerPortal({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-brand-700">
                     Rate ({getCurrencySymbol(state.settings?.currency)}/hr)
                   </label>
                   <input

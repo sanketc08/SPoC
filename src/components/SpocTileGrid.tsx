@@ -8,7 +8,6 @@ import {
   DollarSign,
   FilePlus2,
   GitBranch,
-  Palette,
   Plane,
   ShieldCheck,
   Sliders,
@@ -118,19 +117,19 @@ export function SpocTileGrid({
     Admin: [
       {
         id: 'adm-users',
-        label: 'Users & Roles',
+        label: 'Users',
         tabIndex: 0,
         icon: <Users className="h-8 w-8 text-amber-500" strokeWidth={1.65} />,
       },
       {
         id: 'adm-clients',
-        label: 'Client Directory',
+        label: 'Clients',
         tabIndex: 1,
         icon: <Building2 className="h-8 w-8 text-sky-500" strokeWidth={1.65} />,
       },
       {
-        id: 'adm-services',
-        label: 'Services / Forms',
+        id: 'adm-roles',
+        label: 'Roles & Permissions',
         tabIndex: 2,
         icon: <Sliders className="h-8 w-8 text-brand-600" strokeWidth={1.65} />,
       },
@@ -139,12 +138,6 @@ export function SpocTileGrid({
         label: 'Audit Log',
         tabIndex: 3,
         icon: <ShieldCheck className="h-8 w-8 text-rose-500" strokeWidth={1.65} />,
-      },
-      {
-        id: 'adm-theme',
-        label: 'Theme & Palette',
-        tabIndex: 4,
-        icon: <Palette className="h-8 w-8 text-teal-600" strokeWidth={1.65} />,
       },
     ],
     Employee: [
@@ -192,14 +185,21 @@ export function SpocTileGrid({
 
   const tiles = tilesByRole[role];
 
+  const gridColsClass =
+    tiles.length === 4
+      ? 'grid-cols-2 sm:grid-cols-4'
+      : tiles.length === 3
+        ? 'grid-cols-1 sm:grid-cols-3'
+        : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-6';
+
   return (
     <div className="mb-5">
       <div className="mb-2.5 flex items-center justify-between">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-ash-500">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
           SPoC Quick Modules
         </span>
       </div>
-      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-6">
+      <div className={`grid gap-3.5 ${gridColsClass}`}>
         {tiles.map((tile, idx) => (
           <motion.button
             key={tile.id}

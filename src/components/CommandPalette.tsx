@@ -15,7 +15,7 @@ interface CommandPaletteProps {
 }
 
 export const ROLE_TABS: Record<RoleType, string[]> = {
-  Admin: ['Users & Roles', 'Clients', 'Services & Forms', 'Audit Log', 'Theme & Palette'],
+  Admin: ['Users', 'Clients', 'Roles & Permissions', 'Audit Log'],
   Director: ['Executive Overview', 'Project Costing', 'Employee Performance', 'Health & Drill-Down'],
   Manager: ['Dashboard', 'Tickets', 'Projects', 'Team Performance', 'Allocation Tree', 'Travel & SOS'],
   Employee: ['My Tickets', 'My Timesheet', 'Travel & SOS'],

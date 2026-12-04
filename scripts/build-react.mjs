@@ -126,6 +126,12 @@ const buildOptions = {
   entryNames: IS_WATCH ? '[name]' : '[name]-[hash]',
   chunkNames: IS_WATCH ? 'chunks/[name]' : 'chunks/[name]-[hash]',
   assetNames: IS_WATCH ? 'media/[name]' : 'media/[name]-[hash]',
+  loader: {
+    '.jpg': 'dataurl',
+    '.jpeg': 'dataurl',
+    '.png': 'dataurl',
+    '.svg': 'dataurl',
+  },
   define: {
     'process.env.NODE_ENV': JSON.stringify(IS_WATCH ? 'development' : 'production'),
   },
@@ -140,4 +146,5 @@ if (IS_WATCH) {
   const start = Date.now();
   await esbuild.build(buildOptions);
   console.log(`[React Build] Complete in ${Date.now() - start}ms`);
+  process.exit(0);
 }
